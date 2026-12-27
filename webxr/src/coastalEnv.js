@@ -119,32 +119,6 @@ export class CoastalEnvironment {
           vec3 col = mix(sky_horiz, sky_mid, smoothstep(0.0, 0.28, up));
           col = mix(col, sky_zenith, smoothstep(0.24, 0.86, up));
 
-          // Crisp pinpoint starlight specks in the upper indigo zenith (two fine sub-cell circular layers)
-          vec2 sky_proj = d.xz / (max(d.y, 0.20) + 0.32);
-          float star_vis = smoothstep(0.20, 0.54, up);
-
-          // Layer 1: faint primary stars (tiny circular pinpoint inside each fine cell)
-          vec2 uv1 = sky_proj * 210.0;
-          vec2 cell1 = floor(uv1);
-          vec2 f1 = fract(uv1);
-          float rnd1 = hash21(cell1);
-          vec2 pos1 = vec2(hash21(cell1 + vec2(17.3, 9.1)), hash21(cell1 + vec2(43.7, 29.4))) * 0.64 + 0.18;
-          float d1 = length(f1 - pos1);
-          float twinkle1 = 0.72 + 0.28 * sin(u_time * 1.4 + rnd1 * 62.8);
-          float s1 = step(0.986, rnd1) * smoothstep(0.075, 0.012, d1) * twinkle1;
-
-          // Layer 2: ultra-fine distant pinpricks
-          vec2 uv2 = sky_proj * 360.0 + vec2(31.7, 14.2);
-          vec2 cell2 = floor(uv2);
-          vec2 f2 = fract(uv2);
-          float rnd2 = hash21(cell2);
-          vec2 pos2 = vec2(hash21(cell2 + vec2(11.9, 23.1)), hash21(cell2 + vec2(57.3, 7.6))) * 0.64 + 0.18;
-          float d2 = length(f2 - pos2);
-          float s2 = step(0.982, rnd2) * smoothstep(0.068, 0.010, d2) * 0.55;
-
-          vec3 star_tint = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.96, 0.88), fract(rnd1 * 19.7));
-          col += star_tint * (s1 * 0.72 + s2 * 0.45) * star_vis;
-
           // Subtle moonlit high-altitude night clouds
           vec2 cloud_uv = d.xz / (max(d.y, 0.08) + 0.18) * 1.08 + vec2(u_time * 0.005, 0.0);
           float c1 = vnoise(cloud_uv);
