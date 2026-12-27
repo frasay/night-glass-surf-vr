@@ -65,6 +65,13 @@ supBoard.onWipedOut = (reason = 'wave') => {
 supBoard.onReset = () => {
   boardHud.showToast('OUT BACK — 10\'6" SKIP FRYE GLIDER · MOONRISE SWELL', 2.2);
 };
+supBoard.onBuoyBounce = (impactSpeed = 4.0) => {
+  const strength = Math.min(1.0, Math.max(0.75, impactSpeed / 6.0));
+  xrRig.pulseBothHaptics(strength, 175);
+  if (coastalAudio.triggerBuoyThud) coastalAudio.triggerBuoyThud(strength);
+  else coastalAudio.triggerSplash(0.90);
+  boardHud.showToast('THUD! BOUNCED OFF THE CHANNEL BUOY', 1.6);
+};
 
 boardHud.showToast('NIGHT GLASS · 10\'6" GLIDER · MOONLIT OUTER BAY', 4.0);
 

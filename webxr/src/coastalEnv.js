@@ -54,6 +54,11 @@ export class CoastalEnvironment {
 
     this.rockColliders = [];
     this.lineupBuoy = null;
+    this.lineupBuoyRadius = 1.18;
+    this._buoyHitTime = -10.0;
+    this._buoyHitDir = new THREE.Vector2(0, 1);
+    this._buoyHitAmp = 0.0;
+    this._lastEnvTime = 0.0;
     this._birds = [];
     this._sfMatteTex = null;
 
@@ -114,12 +119,31 @@ export class CoastalEnvironment {
           vec3 col = mix(sky_horiz, sky_mid, smoothstep(0.0, 0.28, up));
           col = mix(col, sky_zenith, smoothstep(0.24, 0.86, up));
 
-          // Subtle faint procedural starfield in the upper indigo zenith
-          vec2 star_cell = floor((d.xz / (max(d.y, 0.22) + 0.35)) * 120.0);
-          float star_rnd = hash21(star_cell);
-          float star_twinkle = 0.65 + 0.35 * sin(u_time * 1.6 + star_rnd * 40.0);
-          float star_mask = step(0.994, star_rnd) * smoothstep(0.24, 0.56, up) * star_twinkle;
-          col += vec3(0.75, 0.86, 1.0) * star_mask * 0.55;
+          // Crisp pinpoint starlight specks in the upper indigo zenith (two fine sub-cell circular layers)
+          vec2 sky_proj = d.xz / (max(d.y, 0.20) + 0.32);
+          float star_vis = smoothstep(0.20, 0.54, up);
+
+          // Layer 1: faint primary stars (tiny circular pinpoint inside each fine cell)
+          vec2 uv1 = sky_proj * 210.0;
+          vec2 cell1 = floor(uv1);
+          vec2 f1 = fract(uv1);
+          float rnd1 = hash21(cell1);
+          vec2 pos1 = vec2(hash21(cell1 + vec2(17.3, 9.1)), hash21(cell1 + vec2(43.7, 29.4))) * 0.64 + 0.18;
+          float d1 = length(f1 - pos1);
+          float twinkle1 = 0.72 + 0.28 * sin(u_time * 1.4 + rnd1 * 62.8);
+          float s1 = step(0.986, rnd1) * smoothstep(0.075, 0.012, d1) * twinkle1;
+
+          // Layer 2: ultra-fine distant pinpricks
+          vec2 uv2 = sky_proj * 360.0 + vec2(31.7, 14.2);
+          vec2 cell2 = floor(uv2);
+          vec2 f2 = fract(uv2);
+          float rnd2 = hash21(cell2);
+          vec2 pos2 = vec2(hash21(cell2 + vec2(11.9, 23.1)), hash21(cell2 + vec2(57.3, 7.6))) * 0.64 + 0.18;
+          float d2 = length(f2 - pos2);
+          float s2 = step(0.982, rnd2) * smoothstep(0.068, 0.010, d2) * 0.55;
+
+          vec3 star_tint = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.96, 0.88), fract(rnd1 * 19.7));
+          col += star_tint * (s1 * 0.72 + s2 * 0.45) * star_vis;
 
           // Subtle moonlit high-altitude night clouds
           vec2 cloud_uv = d.xz / (max(d.y, 0.08) + 0.18) * 1.08 + vec2(u_time * 0.005, 0.0);
@@ -470,6 +494,13 @@ export class CoastalEnvironment {
     }
   }
 
+  triggerBuoyBump(nx, nz, intensity = 1.0) {
+    this._buoyHitTime = this._lastEnvTime;
+    const len = Math.hypot(nx, nz) || 1.0;
+    this._buoyHitDir.set(-nx / len, -nz / len);
+    this._buoyHitAmp = Math.min(1.4, Math.max(0.45, intensity));
+  }
+
   update(timeSec = 0, followPos = null) {
     if (followPos && this._horizonGroup) {
       this._horizonGroup.position.set(followPos.x, 0.0, followPos.z);
@@ -480,6 +511,18 @@ export class CoastalEnvironment {
       this.lineupBuoy.position.y = sample.height;
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sample.normal);
       this.lineupBuoy.quaternion.copy(q);
+      this._lastEnvTime = timeSec;
+      if (this._buoyHitAmp > 0.001) {
+        const elapsed = Math.max(0.0, timeSec - this._buoyHitTime);
+        if (elapsed < 3.2) {
+          const wobble = Math.sin(elapsed * 7.5) * Math.exp(-elapsed * 1.9) * this._buoyHitAmp * 0.42;
+          const axis = new THREE.Vector3(this._buoyHitDir.y, 0, -this._buoyHitDir.x).normalize();
+          const qBump = new THREE.Quaternion().setFromAxisAngle(axis, wobble);
+          this.lineupBuoy.quaternion.premultiply(qBump);
+        } else {
+          this._buoyHitAmp = 0.0;
+        }
+      }
     }
 
     for (const b of this._birds) {
